@@ -383,6 +383,14 @@ input[type=number] {
   justify-content: right;
 }
 
+.results-individual-ratings {
+  display: flex;
+  flex-direction: column;
+  justify-content: left;
+  font-size: 1.0em;
+  padding-right: 10px;
+}
+
 .results-individual-notes > * {
   padding-left: 10px;
 }
@@ -572,6 +580,12 @@ div#preload {
 .switch-text {
   font-size: 0.8em;
   text-align: center;
+}
+
+.switch-text-upgraded {
+  /* font-size: 0.8em; */
+  text-align: center;
+  padding-left: 5px;
 }
 
 .fugaz-one-regular {

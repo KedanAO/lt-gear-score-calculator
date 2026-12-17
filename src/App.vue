@@ -10,9 +10,10 @@ import StatOption from './component/StatOption.vue';
 import gears from './utils/gear.js'
 import tiers from './utils/tiers.js'
 
-const gearType = ref('[sLv5] Accessories')
-const pieceType = ref('Cloak')
-const highlightedPiece = ref(['[sLv5] Accessories', 'Cloak'])
+const gearType = ref('[sLv10] Weapons')
+const gearLevel = ref('sLv10')
+const pieceType = ref('Hybrid')
+const highlightedPiece = ref(['[sLv10] Weapons', 'Hybrid'])
 const valueButton = ref(90)
 
 const pieceOptions = ref('')
@@ -38,6 +39,8 @@ const displayWindow = ref({
 })
 const dimmed = ref(!hasSeenDisclaimer)
 const switchState = ref(false)
+const switchStateUpgrade = ref(false)
+const potentialDI = ref(0)
 
 const helpStoredInfo = ref({
   'item': [],
@@ -91,6 +94,7 @@ function setGear(category,piece) {
   if (displayWindow.value.help <= 0) {
     gearType.value = category
     pieceType.value = piece
+    gearLevel.value = category.split("]")[0].slice(1)
 
     changeGear()
     toggleDisplayWindow('gear')
@@ -131,7 +135,7 @@ function updateValues() {
 
   let potentialGainMin = 0
   let potentialGainMax = 0
-  let potentialMultiplier = parseInt(gearType.value.slice(1,5)) < 9999 ? 2 : 3
+  let potentialMultiplier = gears[gearType.value]['Potential Levels']
 
   let tierType = gears[gearType.value][pieceType.value]["Type"];
   let tierEquivalence = tiers[gearType.value][tierType];
@@ -139,14 +143,16 @@ function updateValues() {
 
   // Individual results
   for (let i = 0; i < 5; i++) {
-    let maxDI = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['DI']
+    let maxDI = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['DI'] 
     let maxValue = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['Value']
+
     // Score = Value / Max Value
     // Rating = Value / Max Value * Max Rating (DI)
-    let res = statInput.value[i] / maxValue * maxDI
+    let pot = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['Potential']
+    let res = (statInput.value[i]) / (maxValue) * maxDI
+    console.log(res)
     totalDI += res
 
-    let pot = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['Potential']
 
     // Potential only needed if input is not empty
     if (statInput.value[i] !== '' && statInput.value[i] > 0) {
@@ -157,7 +163,7 @@ function updateValues() {
     // Compare the individual tier vs the score, using that gear's specific tiers
     let singleTier = 'F'
     tierAvailable.forEach((e) => {
-      if (statInput.value[i] / maxValue * 100 >= parseInt(tierEquivalence[e]['Penta'])) {
+      if (statInput.value[i] / (maxValue + pot[1] * potentialMultiplier * switchStateUpgrade.value) * 100 >= parseInt(tierEquivalence[e]['Penta'])) {
         singleTier = e;
       }
     })
@@ -165,20 +171,20 @@ function updateValues() {
     // Same but with potentials for Lucent/Ascended
     let potentialTierMin = 'F'
     tierAvailable.forEach((e) => {
-      if ((statInput.value[i] + pot[0] * potentialMultiplier) / maxValue * 100 >= parseInt(tierEquivalence[e]['Penta'])) {
+      if ((statInput.value[i] + pot[0] * potentialMultiplier) / (maxValue + pot[0] * potentialMultiplier) * 100 >= parseInt(tierEquivalence[e]['Penta'])) {
         potentialTierMin = e;
       }
     })
     let potentialTierMax = 'F'
     tierAvailable.forEach((e) => {
-      if ((statInput.value[i] + pot[1] * potentialMultiplier) / maxValue * 100 >= parseInt(tierEquivalence[e]['Penta'])) {
+      if ((statInput.value[i] + pot[1] * potentialMultiplier) / (maxValue + pot[0] * potentialMultiplier) * 100 >= parseInt(tierEquivalence[e]['Penta'])) {
         potentialTierMax = e;
       }
     })
 
     // Save individual results
     results.value['individual'][i]['DI'] = res.toFixed(2)
-    results.value['individual'][i]['percent'] = parseInt(statInput.value[i] / maxValue * 100)
+    results.value['individual'][i]['percent'] = parseInt(statInput.value[i] / (maxValue + pot[1] * potentialMultiplier * switchStateUpgrade.value) * 100)
     results.value['individual'][i]['tier'] = singleTier
     // Amps and CDR increment by 0.1, format them differently
     if(['Normal Amplification', 'Boss Amplification', 'Cooldown Reduction'].includes(statType.value[i])) {
@@ -194,8 +200,8 @@ function updateValues() {
       results.value['individual'][i]['potentialMaxPerc'] = 0
       validStats.value[i] = ''
     } else {
-      results.value['individual'][i]['potentialMinPerc'] = parseInt((statInput.value[i] + pot[0] * potentialMultiplier) / maxValue * 100)
-      results.value['individual'][i]['potentialMaxPerc'] = parseInt((statInput.value[i] + pot[1] * potentialMultiplier) / maxValue * 100)
+      results.value['individual'][i]['potentialMinPerc'] = parseInt((statInput.value[i] + pot[0] * potentialMultiplier) / (maxValue + pot[0] * potentialMultiplier) * 100)
+      results.value['individual'][i]['potentialMaxPerc'] = parseInt((statInput.value[i] + pot[1] * potentialMultiplier) / (maxValue + pot[1] * potentialMultiplier) * 100)
       validStats.value[i] = statType.value[i]
     }
     results.value['individual'][i]['potentialDIMin'] = parseFloat((statInput.value[i] + pot[0] * potentialMultiplier) / maxValue *  maxDI).toFixed(2)
@@ -206,7 +212,7 @@ function updateValues() {
 
   // Save total results
   results.value['DI'] = totalDI.toFixed(2)
-  let itemDI = parseInt(totalDI / gears[gearType.value][pieceType.value]["DI"] * 100)
+  let itemDI = parseInt((totalDI) / (gears[gearType.value][pieceType.value]["DI"] + potentialGainMax * potentialMultiplier * switchStateUpgrade.value) * 100)
   results.value['percent'] = itemDI
 
   // Calculate final tier
@@ -219,8 +225,8 @@ function updateValues() {
   results.value['tier'] = finalTier
 
   // Final potential
-  let potentialMin = parseInt((potentialGainMin * potentialMultiplier + totalDI) / gears[gearType.value][pieceType.value]["DI"] * 100);
-  let potentialMax = parseInt((potentialGainMax * potentialMultiplier + totalDI) / gears[gearType.value][pieceType.value]["DI"] * 100);
+  let potentialMin = parseInt((potentialGainMin * potentialMultiplier + totalDI) / (gears[gearType.value][pieceType.value]["DI"] + potentialGainMin * potentialMultiplier) * 100);
+  let potentialMax = parseInt((potentialGainMax * potentialMultiplier + totalDI) / (gears[gearType.value][pieceType.value]["DI"] + potentialGainMin * potentialMultiplier) * 100);
   let potentialDIMin = (potentialGainMin * potentialMultiplier + totalDI)
   let potentialDIMax = (potentialGainMax * potentialMultiplier + totalDI)
   
@@ -265,7 +271,7 @@ function updateValues() {
 // Sets a number chosen stats to a set value
 function setValues(enchants, value) {
   for (let i = 0; i < 5; i++) {
-    let maxValue = gears[gearType.value][pieceType.value]["Stats"][statType.value[i]]["Value"];
+    let maxValue = gears[gearType.value][pieceType.value]["Stats"][statType.value[i]]["Value"] + gears[gearType.value][pieceType.value]["Stats"][statType.value[i]]["Potential"][1] * gears[gearType.value]['Potential Levels'] * switchStateUpgrade.value;
 
     if (enchants > i) {
       statInput.value[i] = ['Normal Amplification', 'Boss Amplification', 'Cooldown Reduction'].includes(statType.value[i]) ? +(value * maxValue / 100).toFixed(1) : parseInt(value * maxValue / 100);
@@ -356,6 +362,10 @@ function toggleMode(){
   switchState.value = !switchState.value
 }
 
+function toggleModeUpgrade() {
+  switchStateUpgrade.value = !switchStateUpgrade.value
+}
+
     // Get style to fill percentage bars when evaluating stats
 function getPercentageBarStyle(value, chosenColor = 'default') {
   const colorValues = {
@@ -398,23 +408,48 @@ function getFinalUpgrade(item) {
       return ''
     case "[9999] Armor":
     case "[sLv5] Accessories":
+    case "[sLv10] Weapons":
       return 'Ascended'
     default:
       return 'Lucent'
   }
 }
 
+function getMaxRating() {
+  let rating = 0
+
+  let potentialMultiplier = gears[gearType.value]['Potential Levels']
+  if (switchStateUpgrade.value & getFinalUpgrade(gearType.value) != "") {
+    for (let i = 0; i < 5; i++) {
+      let stat = gears[gearType.value][pieceType.value]['Optimal'][i]
+      let maxDI = gears[gearType.value][pieceType.value]['Stats'][stat]['DI']
+      let maxPotential = gears[gearType.value][pieceType.value]['Stats'][stat]['Potential'][1] * potentialMultiplier
+      let maxValue = gears[gearType.value][pieceType.value]['Stats'][stat]['Value']
+      rating += maxPotential * maxDI / maxValue
+    }
+  }
+
+  rating += gears[gearType.value][pieceType.value]['DI']
+
+  return rating
+}
+
 // Get the max rating of an item with the currently selected stats
 function getSelectedRating() {
   let rating = 0
-  for (let i = 0; i < 4; i++) {
-    rating += gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['DI']
-  }
-  // 6k and 7k have penalties on the last enchant, thus reduced here
-  if (['6000', '7000'].includes(gearType.value.slice(1,5))) {
-    rating += gears[gearType.value][pieceType.value]['Stats'][statType.value[4]]['DI'] * 0.8
-  } else {
-    rating += gears[gearType.value][pieceType.value]['Stats'][statType.value[4]]['DI']
+  
+  let potentialMultiplier = gears[gearType.value]['Potential Levels'] * switchStateUpgrade.value
+
+  for (let i = 0; i < 5; i++) {
+    let maxDI = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['DI']
+    let maxPotential = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['Potential'][1] * potentialMultiplier
+    let maxValue = gears[gearType.value][pieceType.value]['Stats'][statType.value[i]]['Value']
+
+    let penaltyMultiplier = 1.0
+    if (['6000', '7000'].includes(gearLevel.value) & i == 4) {
+      penaltyMultiplier = 0.8
+    }
+    rating += maxDI * penaltyMultiplier + maxPotential * maxDI / maxValue
   }
 
   return rating
@@ -609,9 +644,9 @@ onUpdated(() => {
       </div>
       <div class="results-header">
         <!-- Clickable section to open the gear selection menu -->
-        <img class="gear-image gear-clickable" :src="imgUrls[`./assets/${pieceType}_${gearType.slice(1,5)}.png`]" alt="" @click="toggleDisplayWindow('gear')">
+        <img class="gear-image gear-clickable" :src="imgUrls[`./assets/${pieceType}_${gearLevel}.png`]" alt="" @click="toggleDisplayWindow('gear')">
         <div class="selection-text header-left gear-clickable" @click="toggleDisplayWindow('gear')">
-          <span class="results-header-text">{{ pieceType }} ({{ gearType.slice(1,5) }})</span>
+          <span class="results-header-text">{{ pieceType }} ({{ gearLevel }})</span>
           <span>Click to change item</span>
         </div>
         <!-- Max Rating info -->
@@ -621,11 +656,20 @@ onUpdated(() => {
               Each selected stat has a weighted value, the max. rating utilized for scoring considers the top recommended stats
             </div>
           </div>
-          <div>Max. Rating: <span class="fugaz-one-regular">{{ gears[gearType][pieceType]['DI'].toFixed(2) }}%</span></div>
-          <div>These Stats: 
-            <span class="fugaz-one-regular">{{ getSelectedRating().toFixed(2) + '%' }}</span>
-            <!-- <span v-if="switchState">{{ getSelectedRating().toFixed(2) + '%' }}</span> -->
-            <!-- <span v-else>{{ getSelectedScore().toFixed(0) + '%' }}</span> -->
+          <div>Max. Rating: 
+            <span class="fugaz-one-regular">{{ getMaxRating().toFixed(2) }}%</span>
+          </div>
+          <div>These Stats: <span class="fugaz-one-regular">{{ getSelectedRating().toFixed(2) + '%' }}</span></div>
+          <div class="results-header">
+            <div class="toggle-switch"
+                :class="{ 'mode-switch': switchStateUpgrade }"
+                @click="toggleModeUpgrade">
+              </div>
+            <div v-if="switchStateUpgrade" class="switch-text-upgraded">Upgraded</div>
+            <div v-else="switchStateUpgrade" class="switch-text-upgraded">Normal</div>
+
+            <!-- <span v-if="switchState">{{ results['individual'][n-1]['DI'] }}%</span>
+              <span v-else>{{ results['individual'][n-1]['percent'] }}%</span> -->
           </div>
         </div>
       </div>
@@ -637,7 +681,8 @@ onUpdated(() => {
             <stat-select v-model="statType[n-1]" class="stat-selector">
               <stat-option :value="s" v-for="s in statOptions">
                 <div class="stat-option-text"><strong>{{ s }}</strong></div>
-                <div class="stat-option-subtext"><em>Max. Value: {{ gears[gearType][pieceType]['Stats'][s]["Value"] }} | Max. Rating: {{ gears[gearType][pieceType]['Stats'][s]["DI"].toFixed(2) }}% </em></div>
+                <div class="stat-option-subtext"><em>Max. Value: {{ gears[gearType][pieceType]['Stats'][s]["Value"] + gears[gearType][pieceType]['Stats'][s]["Potential"][1] * gears[gearType]['Potential Levels'] * switchStateUpgrade  }} |
+                  Max. Rating: {{ (gears[gearType][pieceType]['Stats'][s]["DI"] + gears[gearType][pieceType]['Stats'][s]["Potential"][1] / gears[gearType][pieceType]['Stats'][s]["Value"] * gears[gearType]['Potential Levels'] * switchStateUpgrade).toFixed(2) }}% </em></div>
               </stat-option>
             </stat-select>
             <input class="stat-input" placeholder="Value..."
@@ -669,10 +714,6 @@ onUpdated(() => {
           </div>
         </div>
         <div class="additional-buttons">
-          <div class="calculator-link">
-            <a :href="gears[gearType]['Sheet Link']" target="_blank">Detailed Spreadsheet</a>
-            <img class="icon-image-small float-corner" :src="imgUrls[`./assets/Icon_External.png`]" alt="">
-          </div>
           <div class="clipboard-button" @click="generateURL()">
             Copy link to clipboard
             <img class="icon-image-small float-corner" :src="imgUrls[`./assets/Icon_Link.png`]" alt="">
@@ -694,8 +735,8 @@ onUpdated(() => {
       </div>
       <div class="results-header">
         <img class="gear-image"
-            :src="imgUrls[`./assets/${pieceType}_${gearType.slice(1,5)}.png`]" alt="">
-        <span class="results-header-text header-left">{{ pieceType }} ({{ gearType.slice(1,5) }})</span>
+            :src="imgUrls[`./assets/${pieceType}_${gearLevel}.png`]" alt="">
+        <span class="results-header-text header-left"><span v-if="switchStateUpgrade">{{ getFinalUpgrade(gearType) }}</span> {{ pieceType }} ({{ gearLevel }})</span>
         <div>
           <div v-if="displayWindow['help'] === 3" class="help-container dim-above" >
             <div class="help-info help-info-right">
@@ -813,7 +854,7 @@ onUpdated(() => {
       </div>
     </div>
     <!-- Upgraded results - if the item doesn't get additional enchants, hide the block -->
-    <div v-if="getFinalUpgrade(gearType) !== ''" class="calculator-values container main-container" :class="{ 'dim-above': displayWindow['help'] === 1 }">
+    <div v-if="getFinalUpgrade(gearType) !== '' & !switchStateUpgrade" class="calculator-values container main-container" :class="{ 'dim-above': displayWindow['help'] === 1 }">
       <div v-if="displayWindow['help'] === 1" class="help-container dim-above" >
         <div class="help-info help-info-top">
           This section displays results when the piece is upgraded to Lucent or Ascended and further enchanted
@@ -821,9 +862,9 @@ onUpdated(() => {
       </div>
       <div class="results-header">
         <img class="gear-image"
-            :src="imgUrls[`./assets/${pieceType}_${gearType.slice(1,5)}.png`]" alt="">
+            :src="imgUrls[`./assets/${pieceType}_${gearLevel}.png`]" alt="">
         <!-- Check if final upgrade is Lucent or Ascended -->
-        <span class="results-header-text header-left">{{ getFinalUpgrade(gearType) }} {{ pieceType }} ({{ gearType.slice(1,5) }})</span>
+        <span class="results-header-text header-left">{{ getFinalUpgrade(gearType) }} {{ pieceType }} ({{ gearLevel }})</span>
       </div>
       <!-- Individual results block -->
       <div class="results-stats">
@@ -835,7 +876,7 @@ onUpdated(() => {
             </div>
             <!-- If the minimum and maximum potentials are different, display both as a range -->
             <div v-else-if="results['individual'][n-1]['potentialMin'] === results['individual'][n-1]['potentialMax']" class="results-tiers">
-              <span> Lv.{{parseInt(gearType.slice(1,5)) < 9999 ? 4 : 5}} {{ statType[n-1] }}: {{ results['individual'][n-1]['potentialMin'] }} </span>
+              <span> Lv.{{gears[gearType]["Potential Levels"] + 2}} {{ statType[n-1] }}: {{ results['individual'][n-1]['potentialMin'] }} </span>
               <span class="fugaz-one-regular">
                 <span v-if="switchState">{{ results['individual'][n-1]['potentialDIMin'] }}%</span>
                 <span v-else>{{ results['individual'][n-1]['potentialMinPerc'] }}%</span>
@@ -865,7 +906,7 @@ onUpdated(() => {
       <div class="results-total results-footer">
         <div class="results-tiers">
           <!-- Display Lv4/Lv5 depending on the item's maximum level (Currently only 9999 has Lv5) -->
-          <span>Lv.{{parseInt(gearType.slice(1,5)) < 9999 ? 4 : 5}} TOTAL</span>
+          <span>Lv.{{gears[gearType]['Potential Levels'] + 2}} TOTAL</span>
           <span class="fugaz-one-regular">
             <span v-if="switchState">{{ results['potentialDI'] }}</span>
             <span v-else>{{ results['potentialScore'] }}</span>
@@ -1008,7 +1049,7 @@ onUpdated(() => {
           <div class="item-separator">{{ t }}</div>
           <img class="gear-image gear-clickable"
             v-for="p in Object.keys(gears[t]).slice(0,-2)" 
-            :src="imgUrls[`./assets/${p}_${t.slice(1,5)}.png`]" alt=""
+            :src="imgUrls[`./assets/${p}_${t.split(']')[0].slice(1)}.png`]" alt=""
             @click="setGear(t,p)"
             @mouseenter="setHighlightedPiece(t,p)">
         </div>
@@ -1017,8 +1058,8 @@ onUpdated(() => {
       <div class="gear-info container mobile-hide">
         <div class="results-header">
           <img class="gear-image"
-            :src="imgUrls[`./assets/${highlightedPiece[1]}_${highlightedPiece[0].slice(1,5)}.png`]" alt="">
-          <span class="results-header-text"> {{ highlightedPiece[1] }} ({{ highlightedPiece[0].slice(1,5) }})</span>
+            :src="imgUrls[`./assets/${highlightedPiece[1]}_${highlightedPiece[0].split(']')[0].slice(1)}.png`]" alt="">
+          <span class="results-header-text"> {{ highlightedPiece[1] }} ({{ highlightedPiece[0].split(']')[0].slice(1) }})</span>
         </div>
         <div>
           <div>
@@ -1061,7 +1102,7 @@ onUpdated(() => {
       <div class="gear-info-extra container mobile-hide">
         <div class="results-header">
           <img class="gear-image"
-            :src="imgUrls[`./assets/${highlightedPiece[1]}_${highlightedPiece[0].slice(1,5)}.png`]" alt="">
+            :src="imgUrls[`./assets/${highlightedPiece[1]}_${highlightedPiece[0].split(']')[0].slice(1)}.png`]" alt="">
           <span class="results-header-text">Tier Info</span>
         </div>
         <div>
